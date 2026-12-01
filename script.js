@@ -1,5 +1,5 @@
 // Ganti dengan URL Web App Apps Script (hasil Deploy > New deployment > Web app)
-const API_URL = 'https://script.google.com/macros/s/AKfycby1TBYkJG9Nfy21d3vMCA278Ymdd0m50kik5VsmwgdpfUd5XFwqxyx9jTY0B0_eCGklHg/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbxltKkXuo4QoFFuXtxQdXnk7-x2Sgwt29viIvvIJl1KjBRHSVa35tgz7JF1E37y9c-zHg/exec';
 
 const PDF_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
@@ -20,6 +20,58 @@ const pilihMapel = $('mapel');
 const materi = $('materi');
 
 let sesi = null; // { kelas, mapel } untuk permintaan berkas berikutnya
+
+// ---------- Hitung mundur batas waktu ----------
+// Memakai jam server (waktuServer) supaya tidak bergantung pada jam HP siswa.
+// Ini hanya tampilan: penutup sebenarnya (cabut izin file) dikerjakan server.
+let timer = null;
+let batasMs = 0;
+let selisih = 0;
+
+function sisaMs() {
+  return batasMs - (Date.now() + selisih);
+}
+
+function formatSisa(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const j = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const d = total % 60;
+  const dua = (n) => String(n).padStart(2, '0');
+  return (j ? j + ' jam ' : '') + dua(m) + ' menit ' + dua(d) + ' detik';
+}
+
+function hentiHitung() {
+  if (timer) clearInterval(timer);
+  timer = null;
+}
+
+function aksesHabis() {
+  hentiHitung();
+  sesi = null;
+  $('info-materi').textContent = 'Akses telah berakhir.';
+  $('bagian').replaceChildren(el('p', { class: 'hasil err' }, 'Waktu akses sudah berakhir. Materi ditutup.'));
+}
+
+function mulaiHitung(h) {
+  hentiHitung();
+  batasMs = new Date(String(h.batas).replace(' ', 'T') + ':00+07:00').getTime();
+  if (isNaN(batasMs)) return;
+  selisih = h.waktuServer ? h.waktuServer - Date.now() : 0;
+
+  const tik = () => {
+    const s = sisaMs();
+    if (s <= 0) return aksesHabis();
+    $('info-materi').textContent = 'Akses berlaku sampai ' + h.batas + ' WIB. Sisa waktu: ' + formatSisa(s) + '.';
+  };
+  tik();
+  if (batasMs > Date.now() + selisih) timer = setInterval(tik, 1000);
+}
+
+// Tab di latar belakang bisa menunda timer; cek ulang saat tab dibuka lagi
+document.addEventListener('visibilitychange', () => {
+  if (timer && sisaMs() <= 0) aksesHabis();
+});
 
 // Membuat elemen dengan aman (teks dimasukkan sebagai teks, bukan HTML)
 function el(tag, atribut, ...anak) {
@@ -98,10 +150,15 @@ $('kembali').addEventListener('click', () => {
   form.hidden = false;
   kartu.classList.remove('lebar');
   $('bagian').replaceChildren();
+  hentiHitung();
   sesi = null;
 });
 
 // ---------- Tampilan materi ----------
+
+function adalahHP() {
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+}
 
 function amanUrl(url) {
   return /^https?:\/\//i.test(url) ? url : '#';
@@ -121,6 +178,19 @@ function tampilMateri(h) {
   if (h.spreadsheet) {
     const kotak = el('div', { class: 'bagian' }, el('h3', {}, 'Spreadsheet'), tombolTautan('Buka spreadsheet', h.spreadsheet));
     if (h.pesan) kotak.append(el('p', { class: 'catatan' }, h.pesan));
+
+    // Di HP, Google memaksa spreadsheet dibuka lewat aplikasi Google Sheets. Beri petunjuk dan
+    // tautan cadangan berupa tampilan web (hanya lihat, tanpa aplikasi) kalau aplikasi belum ada.
+    if (h.spreadsheetId) {
+      if (adalahHP()) {
+        kotak.append(el('p', { class: 'catatan' },
+          'Di HP, spreadsheet dibuka lewat aplikasi Google Sheets. Pasang aplikasinya dan masuk dengan akun Google yang dipakai di sekolah. Kalau belum bisa, pakai tombol di bawah.'));
+      }
+      kotak.append(tombolTautan('Lihat di browser (hanya baca)', 'https://docs.google.com/spreadsheets/d/' + h.spreadsheetId + '/htmlview'));
+      if (adalahHP()) {
+        kotak.append(el('p', { class: 'catatan' }, 'Untuk mengedit lewat browser HP: buka link spreadsheet di Chrome lalu aktifkan "Situs desktop" di menu titik tiga.'));
+      }
+    }
     bagian.append(kotak);
   }
 
@@ -140,6 +210,7 @@ function tampilMateri(h) {
   hasil.hidden = true;
   materi.hidden = false;
   kartu.classList.add('lebar');
+  mulaiHitung(h);
 }
 
 // Berkas dimuat saat tombolnya ditekan, supaya halaman tetap ringan
