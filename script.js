@@ -1,5 +1,5 @@
 // Ganti dengan URL Web App Apps Script (hasil Deploy > New deployment > Web app)
-const API_URL = 'https://script.google.com/macros/s/AKfycbwDVUPJb89m7MnJOZDEQzd6Z66sdcvmkWVjcyqU1vs9Qog9FHlty3ao8UXSYZ-EtGTb/exec';
+const API_URL = 'https://script.google.com/macros/s/AKfycbxMb1CDsFGOYErNDvlC9VyMVFsZcmh6Jqp4KXImIfY-rzDpGjTHWXY2BUhoyMTyFyKa2w/exec';
 
 const PDF_WORKER = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
