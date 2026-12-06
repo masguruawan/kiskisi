@@ -46,11 +46,19 @@ function hentiHitung() {
   timer = null;
 }
 
+let sudahKeluar = false;
+
+// Waktu habis: kosongkan materi lalu muat ulang halaman supaya siswa langsung keluar ke form.
+// Setelah dimuat ulang, pesan "waktu akses berakhir" ditampilkan (lihat bagian bawah file).
 function aksesHabis() {
+  if (sudahKeluar) return;
+  sudahKeluar = true;
   hentiHitung();
   sesi = null;
-  $('info-materi').textContent = 'Akses telah berakhir.';
-  $('bagian').replaceChildren(el('p', { class: 'hasil err' }, 'Waktu akses sudah berakhir. Materi ditutup.'));
+  $('bagian').replaceChildren(); // buang tautan & berkas dari layar
+  materi.hidden = true;
+  try { sessionStorage.setItem('akses-habis', '1'); } catch (e) { /* abaikan */ }
+  location.reload();
 }
 
 function mulaiHitung(h) {
@@ -65,13 +73,20 @@ function mulaiHitung(h) {
     $('info-materi').textContent = 'Akses berlaku sampai ' + h.batas + ' WIB. Sisa waktu: ' + formatSisa(s) + '.';
   };
   tik();
-  if (batasMs > Date.now() + selisih) timer = setInterval(tik, 1000);
+  if (batasMs > Date.now() + selisih) {
+    timer = setInterval(tik, 1000);
+    // Cadangan: jalan tepat di batas waktu walau interval tertunda
+    setTimeout(cekHabis, sisaMs() + 500);
+  }
 }
 
 // Tab di latar belakang bisa menunda timer; cek ulang saat tab dibuka lagi
-document.addEventListener('visibilitychange', () => {
+function cekHabis() {
   if (timer && sisaMs() <= 0) aksesHabis();
-});
+}
+document.addEventListener('visibilitychange', cekHabis);
+window.addEventListener('focus', cekHabis);
+window.addEventListener('pageshow', cekHabis); // halaman dipulihkan dari cache (tombol back / tab lama)
 
 // Membuat elemen dengan aman (teks dimasukkan sebagai teks, bukan HTML)
 function el(tag, atribut, ...anak) {
@@ -278,3 +293,11 @@ async function isiBerkas(wadah, r) {
     wadah.replaceChildren(img);
   }
 }
+
+// ---------- Setelah dimuat ulang karena waktu habis ----------
+try {
+  if (sessionStorage.getItem('akses-habis')) {
+    sessionStorage.removeItem('akses-habis');
+    tampilPesan('err', 'Waktu akses sudah berakhir. Materi ditutup.');
+  }
+} catch (e) { /* abaikan */ }
